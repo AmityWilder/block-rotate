@@ -261,6 +261,7 @@ fn main() {
         let mut hedron: Option<Hedron> = None;
 
         while !rl.window_should_close() {
+            // receive hedron from input
             match recv.try_recv() {
                 Ok(x) => {
                     // always replace the current one
@@ -270,13 +271,23 @@ fn main() {
                 Err(TryRecvError::Disconnected) => break,
             }
 
-            if let Some(ref mut hedron) = hedron
-                && rl.is_key_pressed(KeyboardKey::KEY_R)
-            {
-                let is_shifting = rl.is_key_down(KeyboardKey::KEY_LEFT_SHIFT)
-                    || rl.is_key_down(KeyboardKey::KEY_RIGHT_SHIFT);
-                let dir = QTurns::from(if is_shifting { -1 } else { 1 });
-                hedron.rotate(dir);
+            if let Some(ref mut hedron) = hedron {
+                // translate
+                let x = rl.is_key_pressed(KeyboardKey::KEY_RIGHT) as i32
+                    - rl.is_key_pressed(KeyboardKey::KEY_LEFT) as i32;
+                let y = rl.is_key_pressed(KeyboardKey::KEY_DOWN) as i32
+                    - rl.is_key_pressed(KeyboardKey::KEY_UP) as i32;
+                if x != 0 || y != 0 {
+                    hedron.translate(IVec2 { x, y });
+                }
+
+                // rotate
+                if rl.is_key_pressed(KeyboardKey::KEY_R) {
+                    let is_shifting = rl.is_key_down(KeyboardKey::KEY_LEFT_SHIFT)
+                        || rl.is_key_down(KeyboardKey::KEY_RIGHT_SHIFT);
+                    let dir = QTurns::from(if is_shifting { -1 } else { 1 });
+                    hedron.rotate(dir);
+                }
             }
 
             // confirm placement
@@ -286,6 +297,7 @@ fn main() {
                 tiles.append(&mut hedron.into_tiles().to_vec());
             }
 
+            // draw
             let mut d = rl.begin_drawing(&thread);
             d.clear_background(Color::BLACK);
 
