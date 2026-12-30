@@ -1,6 +1,10 @@
 use raylib::prelude::*;
 use std::sync::mpsc::{TryRecvError, channel};
 
+mod parse;
+
+const TILE_WIDTH: i32 = 32;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct IVec2 {
     pub x: i32,
@@ -104,35 +108,14 @@ struct Tile {
 /// A shape made up of tiles
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 struct Hedron {
-    /// Index into [`Self::tiles`] of the tile around which this hedron will rotate.
-    /// During rotations, this tile **will not change**.
-    origin: usize,
-    tiles: Vec<Tile>,
+    /// Origin in units of half-tilelength units
+    pub hu_origin: IVec2,
+    pub tiles: Vec<Tile>,
 }
 
 impl Hedron {
-    pub fn new(origin: usize, tiles: Vec<Tile>) -> Option<Self> {
-        if origin < tiles.len() {
-            Some(Self { origin, tiles })
-        } else {
-            None
-        }
-    }
-
-    pub fn origin(&self) -> &Tile {
-        debug_assert!(
-            self.origin < self.tiles.len(),
-            "origin should be a valid tile index"
-        );
-        &self.tiles[self.origin]
-    }
-
-    pub fn origin_mut(&mut self) -> &mut Tile {
-        debug_assert!(
-            self.origin < self.tiles.len(),
-            "origin should be a valid tile index"
-        );
-        &mut self.tiles[self.origin]
+    pub fn new(hu_origin: IVec2, tiles: Vec<Tile>) -> Self {
+        Self { hu_origin, tiles }
     }
 
     pub const fn tiles(&self) -> &[Tile] {
@@ -157,101 +140,16 @@ impl Hedron {
 
     /// Update the positions of every [`Tile`] in `self` according to a rotation about the origin
     pub fn rotate(&mut self, qturns: QTurns) {
+        if qturns == QTurns::N0 {
+            return; // no change
+        }
         todo!()
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ParseHedronError {
-    MissingOriginSep,
-    OnlySep,
-    MissingOrigin,
-    MissingBody,
-    ParseOrigin(std::num::ParseIntError),
-    OriginOob(usize, usize),
-    Unknown(char),
-}
-
-impl std::fmt::Display for ParseHedronError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::MissingOriginSep => f.write_str("missing colon between origin and body"),
-            Self::OnlySep => f.write_str("only found a colon"),
-            Self::MissingOrigin => f.write_str("missing origin"),
-            Self::MissingBody => f.write_str("missing body"),
-            Self::ParseOrigin(_) => f.write_str("invalid origin: expected an index"),
-            Self::OriginOob(i, n) => {
-                write!(f, "invalid origin: out of bounds: {i}, expected: [0, {n})")
-            }
-            Self::Unknown(c) => write!(f, "unknown tile type: {c:?}"),
-        }
-    }
-}
-
-impl std::str::FromStr for Hedron {
-    type Err = ParseHedronError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let (origin, body) = s
-            .split_once(':')
-            .ok_or(ParseHedronError::MissingOriginSep)?;
-        'errs: {
-            return Err(match (origin.is_empty(), body.is_empty()) {
-                (true, true) => ParseHedronError::OnlySep,
-                (true, false) => ParseHedronError::MissingOrigin,
-                (false, true) => ParseHedronError::MissingBody,
-                (false, false) => break 'errs,
-            });
-        }
-        let origin = origin.parse().map_err(ParseHedronError::ParseOrigin)?;
-        let len = body.len() - body.matches(['\\', ' ']).count();
-        let mut tiles = Vec::with_capacity(len);
-        for (y, row) in body.split('\\').enumerate().map(|(i, x)| (i as i32, x)) {
-            for (x, tile) in row.chars().enumerate().map(|(i, x)| (i as i32, x)) {
-                if tile == ' ' {
-                    continue;
-                }
-                let on_overlap = match tile {
-                    '*' => OverlapAction::None,
-                    '#' => OverlapAction::Deny,
-                    '+' => OverlapAction::Move,
-                    '@' => OverlapAction::Kill,
-                    _ => return Err(ParseHedronError::Unknown(tile)),
-                };
-                tiles.push(Tile {
-                    pos: IVec2 { x, y },
-                    on_overlap,
-                });
-            }
-        }
-        debug_assert_eq!(tiles.len(), len);
-        debug_assert_eq!(tiles.len(), tiles.capacity());
-        Self::new(origin, tiles).ok_or(ParseHedronError::OriginOob(origin, len))
     }
 }
 
 fn main() {
     std::thread::scope(|s| {
-        let (sndr, recv) = channel();
-        s.spawn(move || {
-            let mut buf = String::new();
-            loop {
-                buf.clear();
-                std::io::stdin()
-                    .read_line(&mut buf)
-                    .expect("failed to read line");
-                let s = buf.trim_end();
-                if s == "quit" {
-                    break;
-                }
-                match s.parse::<Hedron>() {
-                    Ok(hedron) => sndr.send(hedron).expect("failed to send"),
-                    Err(e) => eprintln!("failed to parse hedron: {e}"),
-                }
-            }
-        });
-
-        let (mut rl, thread) = init().build();
+        let (mut rl, thread) = init().log_level(TraceLogLevel::LOG_WARNING).build();
 
         rl.set_target_fps(60);
 
@@ -259,6 +157,66 @@ fn main() {
         let mut tiles: Vec<Tile> = Vec::new();
 
         let mut hedron: Option<Hedron> = None;
+
+        let (sndr, recv) = channel();
+        s.spawn(move || {
+            let mut buf = String::new();
+            loop {
+                buf.clear();
+                println!("input a hedron or command:");
+                std::io::stdin()
+                    .read_line(&mut buf)
+                    .expect("failed to read line");
+                let s = buf.trim_end();
+                match s {
+                    "quit" => break,
+
+                    "help" => {
+                        // yes, i am "raw-dogging" the ANSI escapes. i see no reason why this needs to involve runtime allocations or operations.
+                        // is it hard to read? also yes.
+                        println!(
+                            "\
+                            hedrons use the format \x1b[96m<origin>\x1b[39m:\x1b[96m<body>\x1b[39m, \
+                            where \x1b[96m<origin>\x1b[39m is the format \
+                                \x1b[96m<x\x1b[92m:int\x1b[96m>\x1b[90m[\x1b[39m.5\x1b[90m]\x1b[39m/\x1b[96m<y\x1b[92m:int\x1b[96m>\x1b[90m[\x1b[39m.5\x1b[90m]\x1b[39m \
+                            and \x1b[96m<body>\x1b[39m is a string of the following characters:\
+                            \n '\\': row separator\
+                            \n ' ': no tile\
+                            \n '*': \x1b[1mnone\x1b[22m - tiles are allowed to overlap this one.\
+                            \n '#': \x1b[1mdeny\x1b[22m - tiles collide with this one and are not allowed to overlap.\
+                            \n '+': \x1b[1mmove\x1b[22m - if this tile is moving and would overlap another tile, that tile will move .\
+                            \n '@': \x1b[1mkill\x1b[22m - tiles are annihilated if this one overlaps them.\
+                            \n\
+                            \nother commands include:\
+                            \n \x1b[96;1mhelp\x1b[0m: show this information\
+                            \n \x1b[96;1mquit\x1b[0m: end the program (can be helpful if the stdin thread outlives the window)\
+                            \n\
+                            \ncontrols:\
+                            \n use arrow keys to move the active hedron around.\
+                            \n press the `r`-key to rotate the active hedron around.\
+                            \n  holding shift makes the rotation counter-clockwise, instead of clockwise.\
+                            \n press enter/return to confirm the hedron's placement.\
+                            \n"
+                        );
+                    }
+
+                    _ => match s.parse::<Hedron>() {
+                        Ok(hedron) => {
+                            println!("\x1b[92;1msending hedron\x1b[0m");
+                            if sndr.send(hedron).is_err() {
+                                break; // disconnected
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("\x1b[91;1mfailed to parse hedron:\x1b[0m");
+                            for (i, e) in e.errors().enumerate() {
+                                eprintln!("{}. {e}", i + 1);
+                            }
+                        }
+                    },
+                }
+            }
+        });
 
         while !rl.window_should_close() {
             // receive hedron from input
@@ -283,10 +241,10 @@ fn main() {
 
                 // rotate
                 if rl.is_key_pressed(KeyboardKey::KEY_R) {
+                    // counterclockwise
                     let is_shifting = rl.is_key_down(KeyboardKey::KEY_LEFT_SHIFT)
                         || rl.is_key_down(KeyboardKey::KEY_RIGHT_SHIFT);
-                    let dir = QTurns::from(if is_shifting { -1 } else { 1 });
-                    hedron.rotate(dir);
+                    hedron.rotate(QTurns::from(if is_shifting { -1 } else { 1 }));
                 }
             }
 
@@ -302,21 +260,39 @@ fn main() {
             d.clear_background(Color::BLACK);
 
             for &tile in tiles.iter().chain(hedron.iter().flat_map(|x| x.tiles())) {
-                const TILE_WIDTH: f32 = 16.0;
-                let Tile { pos, on_overlap } = tile;
+                let (color, text) = match tile.on_overlap {
+                    OverlapAction::None => (Color::LIGHTBLUE, "NO\nNE"),
+                    OverlapAction::Deny => (Color::GRAY, "DE\nNY"),
+                    OverlapAction::Move => (Color::MAGENTA, "MO\nVE"),
+                    OverlapAction::Kill => (Color::RED, "KI\nLL"),
+                };
                 d.draw_rectangle_rec(
                     Rectangle {
-                        x: pos.x as f32 * TILE_WIDTH,
-                        y: pos.y as f32 * TILE_WIDTH,
-                        width: TILE_WIDTH,
-                        height: TILE_WIDTH,
+                        x: tile.pos.x as f32 * TILE_WIDTH as f32,
+                        y: tile.pos.y as f32 * TILE_WIDTH as f32,
+                        width: TILE_WIDTH as f32,
+                        height: TILE_WIDTH as f32,
                     },
-                    match on_overlap {
-                        OverlapAction::None => Color::LIGHTBLUE,
-                        OverlapAction::Deny => Color::GRAY,
-                        OverlapAction::Move => Color::MAGENTA,
-                        OverlapAction::Kill => Color::RED,
+                    color,
+                );
+                d.draw_text(
+                    text,
+                    tile.pos.x * TILE_WIDTH + 7,
+                    tile.pos.y * TILE_WIDTH + 5,
+                    10,
+                    Color::BLACK,
+                );
+            }
+            for tile in hedron.iter().flat_map(|x| x.tiles()) {
+                d.draw_rectangle_lines_ex(
+                    Rectangle {
+                        x: tile.pos.x as f32 * TILE_WIDTH as f32,
+                        y: tile.pos.y as f32 * TILE_WIDTH as f32,
+                        width: TILE_WIDTH as f32,
+                        height: TILE_WIDTH as f32,
                     },
+                    1.0,
+                    Color::WHITE,
                 );
             }
         }
