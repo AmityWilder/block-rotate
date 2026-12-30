@@ -1,24 +1,12 @@
 use raylib::prelude::*;
 use std::sync::mpsc::{TryRecvError, channel};
 
+use crate::ivec2::{IVec2, IhVec2};
+
+mod ivec2;
 mod parse;
 
 const TILE_WIDTH: i32 = 32;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct IVec2 {
-    pub x: i32,
-    pub y: i32,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-enum Direction {
-    #[default]
-    Up,
-    Right,
-    Down,
-    Left,
-}
 
 /// Quarter Turns
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -109,13 +97,13 @@ struct Tile {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 struct Hedron {
     /// Origin in units of half-tilelength units
-    pub hu_origin: IVec2,
+    pub origin: IhVec2,
     pub tiles: Vec<Tile>,
 }
 
 impl Hedron {
-    pub fn new(hu_origin: IVec2, tiles: Vec<Tile>) -> Self {
-        Self { hu_origin, tiles }
+    pub fn new(origin: IhVec2, tiles: Vec<Tile>) -> Self {
+        Self { origin, tiles }
     }
 
     pub const fn tiles(&self) -> &[Tile] {
@@ -132,18 +120,44 @@ impl Hedron {
 
     /// Update the positions of every [`Tile`] in `self` according to a translation
     pub fn translate(&mut self, delta: IVec2) {
-        for tile in &mut self.tiles {
-            tile.pos.x += delta.x;
-            tile.pos.y += delta.y;
+        self.origin += delta;
+        for Tile { pos, .. } in &mut self.tiles {
+            pos.x += delta.x;
+            pos.y += delta.y;
         }
     }
 
-    /// Update the positions of every [`Tile`] in `self` according to a rotation about the origin
+    /// Update the positions of every [`Tile`] in `self` according to a counter-clockwise rotation about the origin
     pub fn rotate(&mut self, qturns: QTurns) {
-        if qturns == QTurns::N0 {
-            return; // no change
+        fn rot_pi_2_rad(p: IVec2, hu_origin: IhVec2) -> IVec2 {
+            IVec2 {
+                x: (hu_origin.x2 + (2 * p.y + 1 - hu_origin.y2)) / 2,
+                y: (hu_origin.y2 - (2 * p.x + 1 - hu_origin.x2)) / 2,
+            }
         }
-        todo!()
+
+        /// reflection across the x-axis and y-axis separately
+        fn rot_pi_rad(_p: IVec2, _hu_origin: IhVec2) -> IVec2 {
+            todo!("will implement when an implementation is needed")
+        }
+
+        fn rot_3pi_2_rad(p: IVec2, hu_origin: IhVec2) -> IVec2 {
+            IVec2 {
+                x: (hu_origin.x2 - (2 * p.y + 1 - hu_origin.y2)) / 2,
+                y: (hu_origin.y2 + (2 * p.x + 1 - hu_origin.x2)) / 2,
+            }
+        }
+
+        let rot = match qturns {
+            QTurns::N0 => return, // no change
+            QTurns::N1 => rot_pi_2_rad,
+            QTurns::N2 => rot_pi_rad,
+            QTurns::N3 => rot_3pi_2_rad,
+        };
+        let hu_origin = self.origin;
+        for Tile { pos, .. } in &mut self.tiles {
+            *pos = rot(*pos, hu_origin);
+        }
     }
 }
 
@@ -221,10 +235,8 @@ fn main() {
         while !rl.window_should_close() {
             // receive hedron from input
             match recv.try_recv() {
-                Ok(x) => {
-                    // always replace the current one
-                    hedron = Some(x);
-                }
+                // always replace the current one
+                Ok(x) => hedron = Some(x),
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => break,
             }
@@ -244,7 +256,7 @@ fn main() {
                     // counterclockwise
                     let is_shifting = rl.is_key_down(KeyboardKey::KEY_LEFT_SHIFT)
                         || rl.is_key_down(KeyboardKey::KEY_RIGHT_SHIFT);
-                    hedron.rotate(QTurns::from(if is_shifting { -1 } else { 1 }));
+                    hedron.rotate(QTurns::from(if is_shifting { 1 } else { -1 }));
                 }
             }
 
@@ -293,6 +305,13 @@ fn main() {
                     },
                     1.0,
                     Color::WHITE,
+                );
+            }
+            if let Some(hedron) = &hedron {
+                d.draw_circle_v(
+                    Vector2::from(hedron.origin) * TILE_WIDTH as f32,
+                    3.0,
+                    Color::YELLOW,
                 );
             }
         }

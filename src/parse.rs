@@ -1,4 +1,4 @@
-use crate::{Hedron, IVec2, OverlapAction, Tile};
+use crate::{Hedron, IVec2, OverlapAction, Tile, ivec2::IhVec2};
 
 #[inline(always)]
 fn as_dyn_err<E: std::error::Error>(x: &E) -> &dyn std::error::Error {
@@ -335,14 +335,14 @@ fn parse_coord<const IS_Y: bool>(s: &str) -> Result<i32, ParseCoordinateError<IS
     }
 }
 
-fn parse_origin(s: &str) -> Result<IVec2, ParseOriginErrors> {
+fn parse_origin(s: &str) -> Result<IhVec2, ParseOriginErrors> {
     let (x, y) = s.split_once('/').ok_or(MissingOriginSepError)?;
     let x = parse_coord(x);
     let y = parse_coord(y);
     if let Ok(x) = x
         && let Ok(y) = y
     {
-        Ok(IVec2 { x, y })
+        Ok(IhVec2 { x2: x, y2: y })
     } else {
         debug_assert!(x.is_err() || y.is_err(), "at least one should be an error");
         Err(ParseOriginErrorsInner {
