@@ -1,4 +1,9 @@
-use crate::{Hedron, IVec2, OverlapAction, Tile, ivec2::IhVec2};
+use crate::{
+    IVec2,
+    hedron::Hedron,
+    math::ivec2::IhVec2,
+    tile::{Tile, overlap_action::OverlapAction},
+};
 
 #[inline(always)]
 fn as_dyn_err<E: std::error::Error>(x: &E) -> &dyn std::error::Error {
@@ -353,32 +358,37 @@ fn parse_origin(s: &str) -> Result<IhVec2, ParseOriginErrors> {
     }
 }
 
+pub const ROW_SEP: char = '\\';
+pub const SKIP_SYMBOL: char = ' ';
+pub const NONE_SYMBOL: char = '*';
+pub const DENY_SYMBOL: char = '#';
+pub const MOVE_SYMBOL: char = '+';
+pub const KILL_SYMBOL: char = '@';
+pub const HARD_SYMBOL: char = 'W';
+
 fn parse_tiles(s: &str, mut offset: usize) -> Result<Vec<Tile>, BodyError> {
     if s.is_empty() {
         return Err(BodyError::Missing);
     }
-    let len = s.len() - s.matches(['\\', ' ']).count();
+    let len = s.len() - s.matches([ROW_SEP, ' ']).count();
     let mut tiles = Vec::with_capacity(len);
     let mut errors = Vec::new();
-    for (y, row) in s.split('\\').enumerate().map(|(i, x)| (i as i32, x)) {
+    for (y, row) in s.split(ROW_SEP).enumerate().map(|(i, x)| (i as i32, x)) {
         for (x, (i, tile)) in row.char_indices().enumerate().map(|(i, x)| (i as i32, x)) {
+            if tile == ' ' {
+                continue;
+            }
+            let Some(on_overlap) = OverlapAction::from_char(tile) else {
+                debug_assert_ne!(tile, ROW_SEP, "should be filtered out by split");
+                errors.push(UnknownTileCharError(i + offset, tile));
+                continue;
+            };
             tiles.push(Tile {
-                on_overlap: match tile {
-                    ' ' => continue,
-                    '*' => OverlapAction::None,
-                    '#' => OverlapAction::Deny,
-                    '+' => OverlapAction::Move,
-                    '@' => OverlapAction::Kill,
-                    '\\' => unreachable!("should be filtered out by split"),
-                    _ => {
-                        errors.push(UnknownTileCharError(i + offset, tile));
-                        continue;
-                    }
-                },
+                on_overlap,
                 pos: IVec2 { x, y },
             });
         }
-        offset += row.len() + '\\'.len_utf16()
+        offset += row.len() + ROW_SEP.len_utf16()
     }
     if errors.is_empty() {
         debug_assert_eq!(tiles.len(), len);
