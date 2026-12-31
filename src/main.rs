@@ -1,5 +1,3 @@
-#![feature(mpsc_is_disconnected)]
-
 use crate::ivec2::{IVec2, IhVec2};
 use raylib::prelude::*;
 use std::sync::mpsc::{Sender, TryRecvError, channel};
@@ -324,46 +322,16 @@ fn run_command(sndr: &Sender<Hedron>, command: &str) -> std::ops::ControlFlow<()
 }
 
 fn stdin_handler(sndr: Sender<Hedron>) {
-    use std::io::Read;
-    let mut buf = Vec::with_capacity(4);
-    let mut used;
-    'outer: loop {
-        used = 0;
-        buf.resize(buf.capacity(), 0);
+    let mut buf = String::with_capacity(4);
+    loop {
+        buf.clear();
         println!("input a hedron or command:");
-        loop {
-            if sndr.is_disconnected() {
-                return;
-            }
-            match std::io::stdin().read(&mut buf[used..]) {
-                Ok(n) => {
-                    used += n;
-                    if n > 0 && used == buf.len() {
-                        buf.resize(buf.len() * 2, 0);
-                        continue;
-                    }
-                    let used_buf = &buf[..used];
-                    let s = str::from_utf8(used_buf)
-                        .unwrap_or_else(|e| str::from_utf8(&buf[..e.valid_up_to()]).unwrap());
-                    for line in s.split_inclusive('\n') {
-                        if let Some(line) = line.strip_suffix('\n').map(|s| s.trim_suffix('\r')) {
-                            println!("running command: {line:?}");
-                            if run_command(&sndr, line).is_break() {
-                                return;
-                            }
-                        }
-                    }
-                    if let Some(next_start @ 1..) = s.rfind('\n').map(|n| n + '\n'.len_utf8()) {
-                        buf.copy_within(next_start.., 0);
-                        used -= next_start;
-                        buf.truncate(used);
-                    }
-                }
-                Err(e) => {
-                    eprintln!("\x1b[91mfailed to read input\x1b[0m: {e}");
-                    continue 'outer;
-                }
-            }
+        if let Err(e) = std::io::stdin().read_line(&mut buf) {
+            eprintln!("failed to read input: {e}");
+            continue;
+        }
+        if run_command(&sndr, buf.trim_suffix('\n').trim_suffix('\r')).is_break() {
+            return;
         }
     }
 }
