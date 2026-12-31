@@ -181,34 +181,18 @@ impl Hedron {
     ///
     /// NOTE: Does not apply overlap rules, Only performs transformation!
     pub fn rotate(&mut self, qturns: QTurns) {
-        fn rot_pi_2_rad(p: IVec2, hu_origin: IhVec2) -> IVec2 {
-            IVec2 {
-                x: (hu_origin.x2 + (2 * p.y + 1 - hu_origin.y2)) / 2,
-                y: (hu_origin.y2 - (2 * p.x + 1 - hu_origin.x2)) / 2,
-            }
-        }
-
-        /// reflection across the x-axis and y-axis separately
-        fn rot_pi_rad(_p: IVec2, _hu_origin: IhVec2) -> IVec2 {
-            todo!("will implement when an implementation is needed")
-        }
-
-        fn rot_3pi_2_rad(p: IVec2, hu_origin: IhVec2) -> IVec2 {
-            IVec2 {
-                x: (hu_origin.x2 - (2 * p.y + 1 - hu_origin.y2)) / 2,
-                y: (hu_origin.y2 + (2 * p.x + 1 - hu_origin.x2)) / 2,
-            }
-        }
-
-        let rot = match qturns {
+        let (sub_x, sub_y) = match qturns {
             QTurns::N0 => return, // no change
-            QTurns::N1 => rot_pi_2_rad,
-            QTurns::N2 => rot_pi_rad,
-            QTurns::N3 => rot_3pi_2_rad,
+            QTurns::N1 => (1, -1),
+            QTurns::N2 => (-1, -1),
+            QTurns::N3 => (-1, 1),
         };
         let hu_origin = self.origin;
         for Tile { pos, .. } in &mut self.tiles {
-            *pos = rot(*pos, hu_origin);
+            *pos = IVec2 {
+                x: (hu_origin.x2 + sub_x * (2 * pos.y + 1 - hu_origin.y2)) / 2,
+                y: (hu_origin.y2 + sub_y * (2 * pos.x + 1 - hu_origin.x2)) / 2,
+            }
         }
     }
 }
