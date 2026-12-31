@@ -6,6 +6,17 @@ pub struct IVec2 {
     pub y: i32,
 }
 
+impl IVec2 {
+    /// clamps the vector to (-1..=1, -1..=1)
+    pub fn saturate(&self) -> Self {
+        let Self { x, y } = *self;
+        Self {
+            x: x.clamp(-1, 1),
+            y: y.clamp(-1, 1),
+        }
+    }
+}
+
 impl std::ops::Add for IVec2 {
     type Output = Self;
 
