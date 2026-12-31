@@ -189,10 +189,8 @@ impl Hedron {
         };
         let hu_origin = self.origin;
         for Tile { pos, .. } in &mut self.tiles {
-            *pos = IVec2 {
-                x: (hu_origin.x2 + sub_x * (2 * pos.y + 1 - hu_origin.y2)) / 2,
-                y: (hu_origin.y2 + sub_y * (2 * pos.x + 1 - hu_origin.x2)) / 2,
-            }
+            pos.x = (hu_origin.x2 + sub_x * (2 * pos.y + 1 - hu_origin.y2)) / 2;
+            pos.y = (hu_origin.y2 + sub_y * (2 * pos.x + 1 - hu_origin.x2)) / 2;
         }
     }
 }
