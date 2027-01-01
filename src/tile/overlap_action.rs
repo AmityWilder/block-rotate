@@ -47,10 +47,14 @@ impl OverlapAction {
         })
     }
 
-    /// ignores collision
+    /// Ignores collision
     pub const fn is_transparent(self) -> bool {
         // `Kill` allows collision, because colliding with it destroys the thing being collided
         matches!(self, Self::None | Self::Kill)
+    }
+
+    pub const fn is_immovable(self) -> bool {
+        matches!(self, Self::Hard)
     }
 }
 

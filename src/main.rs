@@ -1,7 +1,7 @@
 use crate::{
     hedron::Hedron,
     input::Input,
-    math::{ivec2::IVec2, qturns::QTurns},
+    math::{cardinal::Cardinal, ivec2::IVec2, qturns::QTurns},
     parse::{
         DENY_SYMBOL, HARD_SYMBOL, KILL_SYMBOL, MOVE_SYMBOL, NONE_SYMBOL, ROW_SEP, SKIP_SYMBOL,
     },
@@ -124,30 +124,33 @@ fn main() {
                 Err(TryRecvError::Disconnected) => break,
             }
 
-            if let Some(ref mut hedron) = hedron {
+            if let Some(ref mut hdrn) = hedron {
+                // rotate
+                if rl.is_key_pressed(KeyboardKey::KEY_R) {
+                    // counterclockwise
+                    let is_shifting = rl.is_key_down(KeyboardKey::KEY_LEFT_SHIFT)
+                        || rl.is_key_down(KeyboardKey::KEY_RIGHT_SHIFT);
+                    hdrn.rotate(QTurns::from(if is_shifting { 1 } else { -1 }));
+                }
+
                 // translate
                 let x = rl.is_key_pressed(KeyboardKey::KEY_RIGHT) as i32
                     - rl.is_key_pressed(KeyboardKey::KEY_LEFT) as i32;
                 let y = rl.is_key_pressed(KeyboardKey::KEY_DOWN) as i32
                     - rl.is_key_pressed(KeyboardKey::KEY_UP) as i32;
                 if x != 0 || y != 0 {
-                    hedron.translate(IVec2 { x, y });
+                    hdrn.translate(IVec2 { x, y });
                 }
 
-                // rotate
-                if rl.is_key_pressed(KeyboardKey::KEY_R) {
-                    // counterclockwise
-                    let is_shifting = rl.is_key_down(KeyboardKey::KEY_LEFT_SHIFT)
-                        || rl.is_key_down(KeyboardKey::KEY_RIGHT_SHIFT);
-                    hedron.rotate(QTurns::from(if is_shifting { 1 } else { -1 }));
+                // confirm placement
+                if rl.is_key_pressed(KeyboardKey::KEY_ENTER) {
+                    if world.can_insert_hedron(hdrn, Cardinal::Down) {
+                        world.insert_hedron(hdrn);
+                        hedron = None;
+                    } else {
+                        println!("can't insert");
+                    }
                 }
-            }
-
-            // confirm placement
-            if rl.is_key_pressed(KeyboardKey::KEY_ENTER)
-                && let Some(hedron) = std::mem::take(&mut hedron)
-            {
-                world.extend(hedron.tiles);
             }
 
             // draw
