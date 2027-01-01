@@ -7,6 +7,7 @@ use crate::{
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct World {
+    /// Ordering is not technically *required*, it just allows binary searching for neighbors
     tiles: OrdVec<Tile>,
 }
 

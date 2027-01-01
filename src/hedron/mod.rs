@@ -14,6 +14,7 @@ pub mod parse;
 pub struct Hedron {
     /// Origin in units of half-tilelength units
     pub origin: IhVec2,
+    /// Ordering is not technically *required*, it just makes the display a little nicer
     pub tiles: OrdVec<Tile>,
 }
 
