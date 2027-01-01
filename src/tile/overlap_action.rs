@@ -1,4 +1,4 @@
-use crate::parse::{DENY_SYMBOL, HARD_SYMBOL, KILL_SYMBOL, MOVE_SYMBOL, NONE_SYMBOL};
+use crate::hedron::parse::{DENY_SYMBOL, HARD_SYMBOL, KILL_SYMBOL, MOVE_SYMBOL, NONE_SYMBOL};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub enum OverlapAction {

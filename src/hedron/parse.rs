@@ -1,9 +1,20 @@
 use crate::{
     IVec2,
+    collections::ord_vec::OrdVec,
     hedron::Hedron,
     math::ivec2::IhVec2,
     tile::{Tile, overlap_action::OverlapAction},
 };
+
+pub const COORD_SEP: char = '/';
+pub const ORIGIN_SEP: char = ':';
+pub const ROW_SEP: char = '\\';
+pub const SKIP_SYMBOL: char = ' ';
+pub const NONE_SYMBOL: char = '*';
+pub const DENY_SYMBOL: char = '#';
+pub const MOVE_SYMBOL: char = '+';
+pub const KILL_SYMBOL: char = '@';
+pub const HARD_SYMBOL: char = 'W';
 
 #[inline(always)]
 fn as_dyn_err<E: std::error::Error>(x: &E) -> &dyn std::error::Error {
@@ -341,7 +352,7 @@ fn parse_coord<const IS_Y: bool>(s: &str) -> Result<i32, ParseCoordinateError<IS
 }
 
 fn parse_origin(s: &str) -> Result<IhVec2, ParseOriginErrors> {
-    let (x, y) = s.split_once('/').ok_or(MissingOriginSepError)?;
+    let (x, y) = s.split_once(COORD_SEP).ok_or(MissingOriginSepError)?;
     let x = parse_coord(x);
     let y = parse_coord(y);
     if let Ok(x) = x
@@ -358,24 +369,16 @@ fn parse_origin(s: &str) -> Result<IhVec2, ParseOriginErrors> {
     }
 }
 
-pub const ROW_SEP: char = '\\';
-pub const SKIP_SYMBOL: char = ' ';
-pub const NONE_SYMBOL: char = '*';
-pub const DENY_SYMBOL: char = '#';
-pub const MOVE_SYMBOL: char = '+';
-pub const KILL_SYMBOL: char = '@';
-pub const HARD_SYMBOL: char = 'W';
-
-fn parse_tiles(s: &str, mut offset: usize) -> Result<Vec<Tile>, BodyError> {
+fn parse_tiles(s: &str, mut offset: usize) -> Result<OrdVec<Tile>, BodyError> {
     if s.is_empty() {
         return Err(BodyError::Missing);
     }
-    let len = s.len() - s.matches([ROW_SEP, ' ']).count();
+    let len = s.len() - s.matches([ROW_SEP, SKIP_SYMBOL]).count();
     let mut tiles = Vec::with_capacity(len);
     let mut errors = Vec::new();
     for (y, row) in s.split(ROW_SEP).enumerate().map(|(i, x)| (i as i32, x)) {
         for (x, (i, tile)) in row.char_indices().enumerate().map(|(i, x)| (i as i32, x)) {
-            if tile == ' ' {
+            if tile == SKIP_SYMBOL {
                 continue;
             }
             let Some(on_overlap) = OverlapAction::from_char(tile) else {
@@ -393,7 +396,7 @@ fn parse_tiles(s: &str, mut offset: usize) -> Result<Vec<Tile>, BodyError> {
     if errors.is_empty() {
         debug_assert_eq!(tiles.len(), len);
         debug_assert_eq!(tiles.len(), tiles.capacity());
-        Ok(tiles)
+        Ok(tiles.into())
     } else {
         Err(BodyError::UnknownTileChar(errors))
     }
@@ -403,7 +406,7 @@ impl std::str::FromStr for Hedron {
     type Err = ParseHedronErrors;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let (origin, body) = s.split_once(':').ok_or(MissingHedronSepError)?;
+        let (origin, body) = s.split_once(ORIGIN_SEP).ok_or(MissingHedronSepError)?;
         let origin = parse_origin(origin);
         let tiles = parse_tiles(body, s.substr_range(body).unwrap().start);
         if let Ok(origin) = origin

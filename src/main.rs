@@ -1,20 +1,22 @@
-use crate::{
-    hedron::Hedron,
-    input::Input,
-    math::{cardinal::Cardinal, ivec2::IVec2, qturns::QTurns},
-    parse::{
-        DENY_SYMBOL, HARD_SYMBOL, KILL_SYMBOL, MOVE_SYMBOL, NONE_SYMBOL, ROW_SEP, SKIP_SYMBOL,
-    },
-    tile::{Tile, overlap_action::OverlapAction},
-    world::World,
-};
+#![feature(const_cmp, const_trait_impl)]
+#![forbid(
+    clippy::undocumented_unsafe_blocks,
+    clippy::multiple_unsafe_ops_per_block,
+    clippy::missing_safety_doc
+)]
+
+use hedron::Hedron;
+use input::Input;
+use math::{cardinal::Cardinal, ivec2::IVec2, qturns::QTurns};
 use raylib::prelude::*;
 use std::sync::mpsc::{Sender, TryRecvError, channel};
+use tile::{Tile, overlap_action::OverlapAction};
+use world::World;
 
+mod collections;
 mod hedron;
 mod input;
 mod math;
-mod parse;
 mod tile;
 mod world;
 
@@ -25,6 +27,10 @@ const INPUT_ROTATE_INVERT: Input = Input::Shift;
 const INPUT_CONFIRM_PLACEMENT: Input = Input::Enter;
 
 fn run_command(sndr: &Sender<Hedron>, command: &str) -> std::ops::ControlFlow<()> {
+    use hedron::parse::{
+        COORD_SEP, DENY_SYMBOL, HARD_SYMBOL, KILL_SYMBOL, MOVE_SYMBOL, NONE_SYMBOL, ORIGIN_SEP,
+        ROW_SEP, SKIP_SYMBOL,
+    };
     const RESET: &str = "\x1b[0m";
     const RESET_FOREGROUND: &str = "\x1b[39m";
     const LIGHT_BLACK: &str = "\x1b[90m";
@@ -43,9 +49,9 @@ fn run_command(sndr: &Sender<Hedron>, command: &str) -> std::ops::ControlFlow<()
         HELP => {
             println!(
                 "\
-                hedrons use the format {CYAN}<origin>{RESET_FOREGROUND}:{CYAN}<body>{RESET_FOREGROUND}, \
+                hedrons use the format {CYAN}<origin>{RESET_FOREGROUND}{ORIGIN_SEP}{CYAN}<body>{RESET_FOREGROUND}, \
                 where {CYAN}<origin>{RESET_FOREGROUND} is the format \
-                    {CYAN}<x{GREEN}:int{CYAN}>{LIGHT_BLACK}[{RESET_FOREGROUND}.5{LIGHT_BLACK}]{RESET_FOREGROUND}/\
+                    {CYAN}<x{GREEN}:int{CYAN}>{LIGHT_BLACK}[{RESET_FOREGROUND}.5{LIGHT_BLACK}]{RESET_FOREGROUND}{COORD_SEP}\
                     {CYAN}<y{GREEN}:int{CYAN}>{LIGHT_BLACK}[{RESET_FOREGROUND}.5{LIGHT_BLACK}]{RESET_FOREGROUND} \
                 and {CYAN}<body>{RESET_FOREGROUND} is a string of the following characters:\
                 \n {ROW_SEP:?}: row separator\
@@ -145,8 +151,7 @@ fn main() {
                 // confirm placement
                 if rl.is_key_pressed(KeyboardKey::KEY_ENTER) {
                     if world.can_insert_hedron(hdrn, Cardinal::Down) {
-                        world.insert_hedron(hdrn);
-                        hedron = None;
+                        world.insert_hedron(hedron.take().unwrap());
                     } else {
                         println!("can't insert");
                     }
@@ -182,7 +187,7 @@ fn main() {
                     tile.pos.x * TILE_WIDTH + 7,
                     tile.pos.y * TILE_WIDTH + 5,
                     10,
-                    Color::BLACK,
+                    Color::WHITE,
                 );
             }
 
