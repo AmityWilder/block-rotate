@@ -46,20 +46,13 @@ impl World {
 
     /// There is no `get_mut` because modifying or rearranging tiles could mean they would no longer be sorted
     pub fn get(&self, pos: &IVec2) -> &[Tile] {
-        self.tiles.get_by(|tile| tile.pos.cmp(pos))
+        let res = &self.tiles[self.tiles.search_by_key(pos, |tile| tile.pos)];
+        debug_assert!(res.iter().all(|tile| tile.pos == *pos));
+        res
     }
 
     pub fn retain(&mut self, f: impl FnMut(&Tile) -> bool) {
         self.tiles.retain(f);
-    }
-
-    #[must_use = "use `clear_pos` instead if you aren't using the return"]
-    pub fn drain_pos(&mut self, pos: &IVec2) -> std::vec::Drain<'_, Tile> {
-        self.tiles.drain_by(|tile| tile.pos.cmp(pos))
-    }
-
-    pub fn clear_pos(&mut self, pos: &IVec2) {
-        _ = self.drain_pos(pos);
     }
 
     /// `dir` is needed in case any tile in `hedron` is [`OverlapAction::Move`],
@@ -82,13 +75,17 @@ impl World {
 
     /// Test if the position only contains tranparent tiles
     pub fn can_enter(&self, pos: &IVec2) -> bool {
-        is_enterable(self.get(pos))
+        let at_pos = self.get(pos);
+        at_pos.is_empty() || is_enterable(at_pos)
     }
 
     /// Test if the position is either enterable or can itself be moved in `dir`
     pub fn can_move(&self, from: IVec2, dir: Cardinal) -> bool {
         let at_pos = self.get(&from);
-        is_enterable(at_pos) || !is_immovable(at_pos) && self.can_move(from + dir.to_delta(), dir)
+        println!("checking {from:?}: {at_pos:?}");
+        at_pos.is_empty()
+            || is_enterable(at_pos)
+            || !is_immovable(at_pos) && self.can_move(from + dir.to_delta(), dir)
     }
 
     fn movement_dependencies<F>(&self, from: IVec2, dir: Cardinal, visit: &mut F)

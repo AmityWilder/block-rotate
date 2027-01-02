@@ -333,14 +333,12 @@ impl<T: Ord> OrdVec<T> {
 
         // `partition_point` inlined due to lifetimes
 
-        // index of the first element that is Greater
         let end = slice
-            .binary_search_by(|x| if f(x).is_gt() { Less } else { Greater })
+            .binary_search_by(|x| if f(x).is_le() { Less } else { Greater })
             .unwrap_or_else(|i| i);
 
-        // index of the first element that is not Less
         let start = slice[..end]
-            .binary_search_by(|x| if f(x).is_ge() { Less } else { Greater })
+            .binary_search_by(|x| if f(x).is_lt() { Less } else { Greater })
             .unwrap_or_else(|i| i);
 
         Range { start, end }

@@ -168,14 +168,18 @@ fn main() {
                         match collision_mode {
                             CollisionMode::Block => {
                                 hdrn.translate(dir.to_delta());
+                                println!("collision check");
                                 if world.can_insert_hedron(hdrn, dir) {
+                                    println!("applying rules");
                                     world.apply(hdrn, dir);
                                 } else {
+                                    // revert
                                     hdrn.translate(dir.reverse().to_delta());
                                 }
                             }
                             CollisionMode::Ghost => loop {
                                 hdrn.translate(dir.to_delta());
+                                println!("collision check");
                                 if world.can_insert_hedron(hdrn, dir) {
                                     break;
                                 }
