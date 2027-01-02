@@ -8,6 +8,11 @@ pub enum QTurns {
     N3 = 3,
 }
 
+impl QTurns {
+    pub const COUNTER_CWISE: Self = Self::N1;
+    pub const CWISE: Self = Self::N3;
+}
+
 macro_rules! define_qturns_from {
     ($($T:ty),* $(,)?) => {$(
         impl From<$T> for QTurns {

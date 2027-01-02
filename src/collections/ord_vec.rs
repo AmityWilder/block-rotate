@@ -112,6 +112,13 @@ mod private {
             std::mem::forget(self);
             res
         }
+
+        pub fn borrowed<F>(&mut self, f: F)
+        where
+            F: FnOnce(&mut Vec<T>),
+        {
+            f(self.0)
+        }
     }
 }
 use private::OrdVecInner;
@@ -220,44 +227,50 @@ impl<T> OrdVec<T> {
 }
 
 impl<T: Ord> OrdVec<T> {
+    /// The vec argument of `f` is guaranteed to be initially sorted,
+    /// however there is no guarantee that it will remain sorted over the lifetime of `f`
+    /// (`f` may mutate it in ways that disrupt order).
+    ///
+    /// Sorts after `f` returns.
     pub fn update<F>(&mut self, f: F)
     where
-        F: FnMut(&mut [T]),
-    {
-        self.update_partial(.., f);
-    }
-
-    /// # Safety
-    /// `self` must be sorted after `f` is applied
-    pub unsafe fn update_unchecked<F>(&mut self, f: F)
-    where
-        F: FnMut(&mut [T]),
-    {
-        // SAFETY: caller must uphold safety contract
-        unsafe { self.update_partial_unchecked(.., f) };
-    }
-
-    pub fn update_partial<I, F>(&mut self, index: I, mut f: F)
-    where
-        F: FnMut(&mut I::Output),
-        I: std::slice::SliceIndex<[T]>,
+        F: FnOnce(&mut Vec<T>),
     {
         let mut inner = self.0.inner_mut();
-        f(&mut inner[index]);
+        debug_assert!(inner.is_sorted());
+        inner.borrowed(f);
         inner.sort_unstable();
         // SAFETY: just sorted
         unsafe { inner.drop_unchecked() };
     }
 
-    /// # Safety
-    /// `self` must be sorted after `f` is applied
-    pub unsafe fn update_partial_unchecked<I, F>(&mut self, index: I, mut f: F)
+    /// The vec argument of `f` is guaranteed to be initially sorted,
+    /// however there is no guarantee that it will remain sorted over the lifetime of `f`
+    /// (`f` may mutate it in ways that disrupt order).
+    ///
+    /// # Panics
+    /// This method may panic if the vec argument of `f` is not sorted at the time `f` returns.
+    pub fn update_checked<F>(&mut self, f: F)
     where
-        F: FnMut(&mut I::Output),
-        I: std::slice::SliceIndex<[T]>,
+        F: FnOnce(&mut Vec<T>),
+    {
+        debug_assert!(self.0.is_sorted());
+        self.0.inner_mut().borrowed(f);
+    }
+
+    /// The vec argument of `f` is guaranteed to be initially sorted,
+    /// however there is no guarantee that it will remain sorted over the lifetime of `f`
+    /// (`f` may mutate it in ways that disrupt order).
+    ///
+    /// # Safety
+    /// Caller must ensure vec argument of `f` is sorted at the time `f` returns.
+    pub unsafe fn update_unchecked<F>(&mut self, f: F)
+    where
+        F: FnOnce(&mut Vec<T>),
     {
         let mut inner = self.0.inner_mut();
-        f(&mut inner[index]);
+        debug_assert!(inner.is_sorted());
+        inner.borrowed(f);
         // SAFETY: caller must uphold safety contract
         unsafe { inner.drop_unchecked() };
     }

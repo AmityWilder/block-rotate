@@ -108,6 +108,15 @@ fn stdin_handler(sndr: Sender<Hedron>) {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+enum CollisionMode {
+    /// If a hedron collides, apply `on_overlap` rules
+    #[default]
+    Block,
+    /// If a hedron collides, repeat the movement until it reaches an available space
+    Ghost,
+}
+
 fn main() {
     std::thread::scope(|s| {
         let (mut rl, thread) = init().log_level(TraceLogLevel::LOG_WARNING).build();
@@ -117,6 +126,7 @@ fn main() {
         // does not include tiles in `hedron`
         let mut world = World::new();
         let mut hedron = None;
+        let mut collision_mode = CollisionMode::Block;
 
         let (sndr, recv) = channel();
         s.spawn(move || stdin_handler(sndr));
@@ -132,24 +142,50 @@ fn main() {
 
             if let Some(ref mut hdrn) = hedron {
                 // rotate
-                if rl.is_key_pressed(KeyboardKey::KEY_R) {
-                    // counterclockwise
-                    let is_shifting = rl.is_key_down(KeyboardKey::KEY_LEFT_SHIFT)
-                        || rl.is_key_down(KeyboardKey::KEY_RIGHT_SHIFT);
-                    hdrn.rotate(QTurns::from(if is_shifting { 1 } else { -1 }));
+                if Input::R.is_pressed(&rl) {
+                    hdrn.rotate(if Input::Shift.is_down(&rl) {
+                        QTurns::COUNTER_CWISE
+                    } else {
+                        QTurns::CWISE
+                    });
+                }
+
+                // toggle collision mode
+                if Input::Space.is_pressed(&rl) {
+                    collision_mode = match collision_mode {
+                        CollisionMode::Block => CollisionMode::Ghost,
+                        CollisionMode::Ghost => CollisionMode::Block,
+                    };
                 }
 
                 // translate
-                let x = rl.is_key_pressed(KeyboardKey::KEY_RIGHT) as i32
-                    - rl.is_key_pressed(KeyboardKey::KEY_LEFT) as i32;
-                let y = rl.is_key_pressed(KeyboardKey::KEY_DOWN) as i32
-                    - rl.is_key_pressed(KeyboardKey::KEY_UP) as i32;
-                if x != 0 || y != 0 {
-                    hdrn.translate(IVec2 { x, y });
+                {
+                    let delta = IVec2 {
+                        x: Input::Right.is_pressed(&rl) as i32 - Input::Left.is_pressed(&rl) as i32,
+                        y: Input::Down.is_pressed(&rl) as i32 - Input::Up.is_pressed(&rl) as i32,
+                    };
+                    for dir in Cardinal::iter_from(delta) {
+                        match collision_mode {
+                            CollisionMode::Block => {
+                                hdrn.translate(dir.to_delta());
+                                if world.can_insert_hedron(hdrn, dir) {
+                                    world.apply(hdrn, dir);
+                                } else {
+                                    hdrn.translate(dir.reverse().to_delta());
+                                }
+                            }
+                            CollisionMode::Ghost => loop {
+                                hdrn.translate(dir.to_delta());
+                                if world.can_insert_hedron(hdrn, dir) {
+                                    break;
+                                }
+                            },
+                        }
+                    }
                 }
 
                 // confirm placement
-                if rl.is_key_pressed(KeyboardKey::KEY_ENTER) {
+                if Input::Enter.is_pressed(&rl) {
                     if world.can_insert_hedron(hdrn, Cardinal::Down) {
                         world.insert_hedron(hedron.take().unwrap());
                     } else {
